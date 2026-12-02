@@ -121,6 +121,28 @@ def write_series_metadata(out_dir, meta, log):
             log(f"  cover download failed: {e}")
 
 
+def chapter_number(text, series_title=None):
+    """Extract a chapter number, rejecting links for a differently named series.
+
+    Weeb Central occasionally mixes separately named releases into one chapter
+    list (for example, ``Dragon Ball`` and ``Dragon Ball Z``).  Those releases
+    restart their numbering, so treating both as one list makes the first one
+    downloaded occupy the other's filename.
+    """
+    text = " ".join(text.split())
+    if series_title:
+        title_match = re.match(rf"^{re.escape(series_title)}\s+(.+)$", text, re.I)
+        if title_match:
+            remainder = title_match.group(1)
+            match = re.match(r"(?:(?:Chapter|Ch\.?)\s*)?([\d.]+)(?:\s|$)", remainder, re.I)
+            return float(match.group(1)) if match else None
+
+    match = re.search(r"(?:Chapter|Ch\.?)\s*([\d.]+)", text, re.I)
+    if not match:
+        match = re.search(r"([\d.]+)", text)
+    return float(match.group(1)) if match else None
+
+
 def fetch_chapters(series_id, soup):
     full_list_html = None
     for el in soup.find_all(attrs={"hx-get": True}):
@@ -133,6 +155,8 @@ def fetch_chapters(series_id, soup):
 
     target = BeautifulSoup(full_list_html, "html.parser") if full_list_html else soup
 
+    meta = fetch_series_meta(series_id, soup)
+    series_title = meta.get("title")
     chapters = []
     seen = set()
     for a in target.find_all("a", href=re.compile(r"/chapters/[A-Z0-9]+")):
@@ -144,13 +168,9 @@ def fetch_chapters(series_id, soup):
         if chap_id in seen:
             continue
         seen.add(chap_id)
-        text = a.get_text(" ", strip=True)
-        m = re.search(r"(?:Chapter|Ch\.?)\s*([\d.]+)", text, re.I)
-        if not m:
-            m = re.search(r"([\d.]+)", text)
-        if not m:
+        num = chapter_number(a.get_text(" ", strip=True), series_title)
+        if num is None:
             continue
-        num = float(m.group(1))
         chapters.append((num, chap_id))
 
     chapters.sort(key=lambda x: x[0])

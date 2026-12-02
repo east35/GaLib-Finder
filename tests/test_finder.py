@@ -56,6 +56,42 @@ class ParseRangeTests(unittest.TestCase):
         )
 
 
+class ChapterNumberTests(unittest.TestCase):
+    def test_accepts_chapter_for_current_series(self):
+        self.assertEqual(
+            weebcentral.chapter_number("Dragon Ball 194 2024-09-07", "Dragon Ball"),
+            194.0,
+        )
+
+    def test_rejects_longer_series_name_with_restarted_numbering(self):
+        self.assertIsNone(
+            weebcentral.chapter_number("Dragon Ball Z 325 2024-09-07", "Dragon Ball")
+        )
+
+    def test_accepts_generic_chapter_label(self):
+        self.assertEqual(
+            weebcentral.chapter_number("Chapter 7.5", "Some Series"),
+            7.5,
+        )
+
+
+class FetchChaptersTests(unittest.TestCase):
+    def test_excludes_differently_named_release_with_duplicate_numbers(self):
+        soup = weebcentral.BeautifulSoup(
+            """
+            <meta property="og:title" content="Dragon Ball | Weeb Central">
+            <a href="/chapters/DRAGONBALLZ001">Dragon Ball Z 1 2024-09-07</a>
+            <a href="/chapters/DRAGONBALL001">Dragon Ball 1 2024-09-07</a>
+            """,
+            "html.parser",
+        )
+
+        self.assertEqual(
+            weebcentral.fetch_chapters("SERIES", soup),
+            [(1.0, "DRAGONBALL001")],
+        )
+
+
 class ChapterPartsTests(unittest.TestCase):
     def test_whole_number(self):
         self.assertEqual(
